@@ -1,3 +1,10 @@
+<p>
+  <picture>
+    <source media="(max-width: 600px)" srcset="assets/readme/header-mobile.svg">
+    <img src="assets/readme/header.svg" alt="anofox-statistics · Statistical hypothesis tests, in Rust" width="1200">
+  </picture>
+</p>
+
 # anofox-statistics
 
 [![CI](https://github.com/sipemu/anofox-statistics-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/sipemu/anofox-statistics-rs/actions/workflows/ci.yml)
