@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `pearson` returns NaN for constant decimal inputs even when rounding the
+  mean gives a small nonzero standard deviation (#14).
+
 ## [0.10.1] - 2026-11-21
 
 ### Fixed
