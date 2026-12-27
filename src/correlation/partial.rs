@@ -60,26 +60,7 @@ pub struct PartialCorResult {
 pub fn partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCorResult> {
     let n = validate_correlation_input(x, y)?;
 
-    // Validate control variables
-    for (i, zi) in z.iter().enumerate() {
-        if zi.len() != n {
-            return Err(StatError::InvalidParameter(format!(
-                "Control variable {} has length {}, expected {}",
-                i,
-                zi.len(),
-                n
-            )));
-        }
-        // Check for non-finite values
-        for (j, &val) in zi.iter().enumerate() {
-            if !val.is_finite() {
-                return Err(StatError::InvalidParameter(format!(
-                    "Non-finite value in control variable {} at index {}",
-                    i, j
-                )));
-            }
-        }
-    }
+    validate_controls(z, n)?;
 
     let k = z.len(); // Number of control variables
 
@@ -215,17 +196,7 @@ fn pearson_r(x: &[f64], y: &[f64]) -> f64 {
 pub fn semi_partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCorResult> {
     let n = validate_correlation_input(x, y)?;
 
-    // Validate control variables
-    for (i, zi) in z.iter().enumerate() {
-        if zi.len() != n {
-            return Err(StatError::InvalidParameter(format!(
-                "Control variable {} has length {}, expected {}",
-                i,
-                zi.len(),
-                n
-            )));
-        }
-    }
+    validate_controls(z, n)?;
 
     let k = z.len();
 
@@ -278,6 +249,29 @@ pub fn semi_partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCor
             k
         ),
     })
+}
+
+fn validate_controls(z: &[&[f64]], n: usize) -> Result<()> {
+    for (i, zi) in z.iter().enumerate() {
+        if zi.len() != n {
+            return Err(StatError::InvalidParameter(format!(
+                "Control variable {} has length {}, expected {}",
+                i,
+                zi.len(),
+                n
+            )));
+        }
+        // Check for non-finite values
+        for (j, &val) in zi.iter().enumerate() {
+            if !val.is_finite() {
+                return Err(StatError::InvalidParameter(format!(
+                    "Non-finite value in control variable {} at index {}",
+                    i, j
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Residuals of the least-squares regression of `y` on an intercept and all
@@ -373,6 +367,20 @@ mod tests {
 
         assert!(result.estimate.abs() <= 1.0);
         assert_eq!(result.n_controls, 2);
+    }
+
+    #[test]
+    fn semi_partial_rejects_non_finite_controls() {
+        let x = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let y = [2.0, 1.0, 4.0, 3.0, 5.0];
+
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let z = [1.0, 2.0, bad, 2.0, 1.0];
+            assert!(matches!(
+                semi_partial_cor(&x, &y, &[&z]),
+                Err(StatError::InvalidParameter(_))
+            ));
+        }
     }
 
     #[test]
