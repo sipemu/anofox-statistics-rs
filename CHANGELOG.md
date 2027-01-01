@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `pearson` returns NaN for constant decimal inputs even when rounding the
   mean gives a small nonzero standard deviation (#14).
+- `semi_partial_cor` rejects non-finite control variables with an error, as
+  `partial_cor` does, instead of silently dropping the control (#67).
+- `partial_cor` and `semi_partial_cor` return NaN for estimate, statistic and
+  p-value when `x` or `y` is constant, as `ppcor` and `cor.test` do, instead of
+  values such as r = 0, p = 1 or r = 1, p = 0 (#68).
 
 ## [0.10.1] - 2026-11-21
 

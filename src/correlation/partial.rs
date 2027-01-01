@@ -55,6 +55,9 @@ pub struct PartialCorResult {
 /// freedom. For the Spearman version (`method = "spearman"` in ppcor), pass
 /// the ranks of `x`, `y` and the controls.
 ///
+/// If `x` or `y` is constant the correlation is undefined and `estimate`,
+/// `statistic` and `p_value` are NaN, as in R.
+///
 /// # R equivalent
 /// `ppcor::pcor.test(x, y, z)`
 pub fn partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCorResult> {
@@ -81,48 +84,51 @@ pub fn partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCorResul
     // regression (with intercept) on all controls, as ppcor::pcor.
     let x_res = compute_residuals(x, z);
     let y_res = compute_residuals(y, z);
-    let partial_r = pearson_r(&x_res, &y_res);
-
-    // Clamp to [-1, 1]
-    let partial_r = partial_r.clamp(-1.0, 1.0);
-
-    // Compute t-statistic and p-value
-    let df = (n - k - 2) as f64;
-    let t_stat = if (1.0 - partial_r * partial_r).abs() < 1e-15 {
-        if partial_r > 0.0 {
-            f64::INFINITY
-        } else {
-            f64::NEG_INFINITY
-        }
+    let r = if is_constant(x) || is_constant(y) {
+        f64::NAN
     } else {
-        partial_r * (df / (1.0 - partial_r * partial_r)).sqrt()
+        pearson_r(&x_res, &y_res)
     };
 
-    let p_value = if t_stat.is_infinite() {
-        0.0
-    } else if df > 0.0 {
-        2.0 * t_sf(t_stat.abs(), df)
-    } else {
-        1.0
-    };
-
-    Ok(PartialCorResult {
-        estimate: partial_r,
-        statistic: t_stat,
-        df,
-        p_value,
+    Ok(correlation_test(
+        r,
         n,
-        n_controls: k,
-        method: format!("Partial correlation (controlling for {} variable(s))", k),
-    })
+        k,
+        format!("Partial correlation (controlling for {} variable(s))", k),
+    ))
 }
 
 /// Compute simple Pearson correlation coefficient (no control variables).
 fn compute_simple_correlation(x: &[f64], y: &[f64], n: usize) -> Result<PartialCorResult> {
-    let r = pearson_r(x, y);
-    let df = (n - 2) as f64;
+    let r = if is_constant(x) || is_constant(y) {
+        f64::NAN
+    } else {
+        pearson_r(x, y)
+    };
+    Ok(correlation_test(
+        r,
+        n,
+        0,
+        "Pearson correlation (no controls)".to_string(),
+    ))
+}
+
+/// Whether all values are equal, so that correlations with `v` are undefined.
+/// Compares the values themselves: rounding in the mean or the residuals
+/// leaves a tiny nonzero sum of squares for constants such as 0.1.
+fn is_constant(v: &[f64]) -> bool {
+    v.iter().all(|&a| a == v[0])
+}
+
+/// t-test of a (semi-)partial correlation `r` with `k` controls. An undefined
+/// correlation (NaN) gives a NaN statistic and p-value.
+fn correlation_test(r: f64, n: usize, k: usize, method: String) -> PartialCorResult {
+    // Clamp to [-1, 1] (NaN stays NaN)
+    let r = r.clamp(-1.0, 1.0);
+    let df = (n - k - 2) as f64;
 
     let t_stat = if (1.0 - r * r).abs() < 1e-15 {
+        // Perfect correlation: t approaches infinity
         if r > 0.0 {
             f64::INFINITY
         } else {
@@ -132,21 +138,23 @@ fn compute_simple_correlation(x: &[f64], y: &[f64], n: usize) -> Result<PartialC
         r * (df / (1.0 - r * r)).sqrt()
     };
 
-    let p_value = if t_stat.is_infinite() {
+    let p_value = if t_stat.is_nan() {
+        f64::NAN
+    } else if t_stat.is_infinite() {
         0.0
     } else {
         2.0 * t_sf(t_stat.abs(), df)
     };
 
-    Ok(PartialCorResult {
+    PartialCorResult {
         estimate: r,
         statistic: t_stat,
         df,
         p_value,
         n,
-        n_controls: 0,
-        method: "Pearson correlation (no controls)".to_string(),
-    })
+        n_controls: k,
+        method,
+    }
 }
 
 /// Compute Pearson correlation coefficient.
@@ -191,6 +199,9 @@ fn pearson_r(x: &[f64], y: &[f64]) -> f64 {
 /// intercept), as ppcor does; the test is `t = r sqrt((n - 2 - k) / (1 - r^2))`
 /// with `n - 2 - k` degrees of freedom. For the Spearman version, pass ranks.
 ///
+/// If `x` or `y` is constant the correlation is undefined and `estimate`,
+/// `statistic` and `p_value` are NaN, as in R.
+///
 /// # R equivalent
 /// `ppcor::spcor.test(x, y, z)` (which removes `z` from `y` only)
 pub fn semi_partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCorResult> {
@@ -215,40 +226,21 @@ pub fn semi_partial_cor(x: &[f64], y: &[f64], z: &[&[f64]]) -> Result<PartialCor
     let y_residuals = compute_residuals(y, z);
 
     // Compute correlation between x and residuals of y
-    let r = pearson_r(x, &y_residuals);
-    let r = r.clamp(-1.0, 1.0);
-
-    let df = (n - k - 2) as f64;
-    let t_stat = if (1.0 - r * r).abs() < 1e-15 {
-        if r > 0.0 {
-            f64::INFINITY
-        } else {
-            f64::NEG_INFINITY
-        }
+    let r = if is_constant(x) || is_constant(y) {
+        f64::NAN
     } else {
-        r * (df / (1.0 - r * r)).sqrt()
+        pearson_r(x, &y_residuals)
     };
 
-    let p_value = if t_stat.is_infinite() {
-        0.0
-    } else if df > 0.0 {
-        2.0 * t_sf(t_stat.abs(), df)
-    } else {
-        1.0
-    };
-
-    Ok(PartialCorResult {
-        estimate: r,
-        statistic: t_stat,
-        df,
-        p_value,
+    Ok(correlation_test(
+        r,
         n,
-        n_controls: k,
-        method: format!(
+        k,
+        format!(
             "Semi-partial correlation (controlling for {} variable(s) on y)",
             k
         ),
-    })
+    ))
 }
 
 fn validate_controls(z: &[&[f64]], n: usize) -> Result<()> {

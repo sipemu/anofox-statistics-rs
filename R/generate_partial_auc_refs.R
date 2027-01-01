@@ -1,7 +1,7 @@
 # Reference values for
 #   * partial / semi-partial correlation with 1, 2 and 3 correlated controls,
 #     Pearson and Spearman: ppcor::pcor.test / spcor.test (estimate, statistic,
-#     p-value, df = n - 2 - k);
+#     p-value, df = n - 2 - k); constant x or y gives NaN (k = 0: cor.test, NA);
 #   * the AUC null quantile: qwilcox(p, n_pos, n_neg) / (n_pos * n_neg) over a
 #     grid of p (incl. 0, 1e-12, 1 - 1e-12, 1) and sizes up to (50, 40).
 #
@@ -37,6 +37,28 @@ for (k in 1:3) {
     add(paste0("pcor_", m), paste0("k", k), c(p$estimate, p$statistic, p$p.value, n - 2 - k))
     add(paste0("spcor_", m), paste0("k", k), c(s$estimate, s$statistic, s$p.value, n - 2 - k))
   }
+}
+
+# Constant x or y: undefined. 0.1 is not exactly representable, so a rounded
+# mean leaves a tiny nonzero variance unless constancy is checked directly.
+cz <- cbind(c(1, 3, 2, 5, 4, 7), c(2, 1, 4, 3, 7, 5))
+cases <- list(x_const = list(rep(0.1, 6), 1:6), y_const = list(1:6, rep(0.1, 6)),
+              both_const = list(rep(0.1, 6), rep(0.2, 6)), x_const_int = list(rep(5, 6), 1:6))
+for (nm in names(cases)) {
+  cx <- cases[[nm]][[1]]; cy <- cases[[nm]][[2]]
+  suppressWarnings({
+    r <- cor.test(cx, cy)
+    v <- c(r$estimate, r$statistic, r$p.value)
+    v[is.na(v)] <- NaN
+    add("const_cor", paste0(nm, "_k0"), c(v, r$parameter))
+    for (k in 1:2) {
+      zz <- cz[, 1:k, drop = FALSE]
+      p <- pcor.test(cx, cy, zz)
+      s <- spcor.test(cx, cy, zz)
+      add("const_pcor", paste0(nm, "_k", k), c(p$estimate, p$statistic, p$p.value, 4 - k))
+      add("const_spcor", paste0(nm, "_k", k), c(s$estimate, s$statistic, s$p.value, 4 - k))
+    }
+  })
 }
 
 probs <- c(0, 1e-12, 0.001, 0.025, 0.05, 0.3, 0.5, 0.7, 0.95, 0.975, 0.999, 1 - 1e-12, 1)

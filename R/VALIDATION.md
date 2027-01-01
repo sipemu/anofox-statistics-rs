@@ -220,7 +220,7 @@ Reference script `R/generate_icc_ttest_boot_refs.R` writes
 
 | Function | R Equivalent | Tolerance | Notes |
 |----------|-------------|-----------|-------|
-| `partial_cor()`, `semi_partial_cor()` | `ppcor::pcor.test()`, `spcor.test()` | 1e-10 (estimate, t), 1e-8 (p) | 1, 2, 3 correlated controls; Pearson and Spearman (ranks) |
+| `partial_cor()`, `semi_partial_cor()` | `ppcor::pcor.test()`, `spcor.test()` | 1e-10 (estimate, t), 1e-8 (p) | 1, 2, 3 correlated controls; Pearson and Spearman (ranks); constant x or y is NaN |
 | `auc_null_quantile()` | `qwilcox(p, m, n) / (m n)` | 1e-12 | p in {0, 1e-12, ..., 1 - 1e-12, 1}, sizes up to (50, 40) |
 | `repeated_measures_anova()` sphericity | `afex::aov_ez()`, `stats::mauchly.test()` (`R/generate_rm_sphericity_refs.R`, `tests/rm_sphericity_reference.rs`) | 1e-9 (W, eps), 1e-8 (p) | k = 3, 4; two datasets each; HF eps capped at 1 as R |
 
