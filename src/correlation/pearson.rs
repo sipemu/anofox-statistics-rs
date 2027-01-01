@@ -54,7 +54,10 @@ pub fn pearson(x: &[f64], y: &[f64], conf_level: Option<f64>) -> Result<Correlat
     // A constant variable has an undefined correlation (R: NA with a
     // warning, scipy: NaN). Return NaN instead of feeding NaN into the
     // t distribution (which panics inside statrs).
-    if !(sd_x > 0.0 && sd_y > 0.0 && sd_x.is_finite() && sd_y.is_finite()) {
+    // Rounding the mean of repeated decimals can produce a nonzero SD.
+    let has_variation =
+        |data: &[f64], sd: f64| sd > 0.0 && sd.is_finite() && data.iter().any(|&v| v != data[0]);
+    if !has_variation(x, sd_x) || !has_variation(y, sd_y) {
         return Ok(CorrelationResult {
             estimate: f64::NAN,
             statistic: f64::NAN,
@@ -165,6 +168,9 @@ mod tests {
             (vec![1.0, 2.0, 3.0, 4.0, 5.0], vec![5.0; 5]),
             (vec![5.0; 5], vec![1.0, 2.0, 3.0, 4.0, 5.0]),
             (vec![2.0; 5], vec![5.0; 5]),
+            // R: cor.test(rep(0.1, 6), rep(0.2, 6)) also gives NA.
+            (vec![0.1; 6], vec![0.2; 6]),
+            (vec![0.1; 6], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
         ] {
             for cl in [None, Some(0.95)] {
                 let r = pearson(&x, &y, cl).unwrap();
