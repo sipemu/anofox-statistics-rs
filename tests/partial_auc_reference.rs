@@ -71,6 +71,39 @@ fn partial_and_semi_partial_match_ppcor() {
 }
 
 #[test]
+fn constant_input_is_nan_as_in_r() {
+    let m = refs();
+    let seq = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let z: [&[f64]; 2] = [
+        &[1.0, 3.0, 2.0, 5.0, 4.0, 7.0],
+        &[2.0, 1.0, 4.0, 3.0, 7.0, 5.0],
+    ];
+    for (name, x, y) in [
+        ("x_const", [0.1; 6], seq),
+        ("y_const", seq, [0.1; 6]),
+        ("both_const", [0.1; 6], [0.2; 6]),
+        ("x_const_int", [5.0; 6], seq),
+    ] {
+        for k in 0..=2 {
+            for (case, r) in [
+                ("const_pcor", partial_cor(&x, &y, &z[..k]).unwrap()),
+                ("const_spcor", semi_partial_cor(&x, &y, &z[..k]).unwrap()),
+            ] {
+                let case = if k == 0 { "const_cor" } else { case };
+                let want = get(&m, case, &format!("{}_k{}", name, k));
+                let what = format!("{} {} k={}", case, name, k);
+                for (got, w) in [r.estimate, r.statistic, r.p_value].iter().zip(want) {
+                    assert!(w.is_nan(), "{}: R gives {}", what, w);
+                    assert!(got.is_nan(), "{}: {} vs NaN", what, got);
+                }
+                assert_eq!(r.df, want[3], "{} df", what);
+                assert_eq!(r.n_controls, k);
+            }
+        }
+    }
+}
+
+#[test]
 fn auc_null_quantile_matches_qwilcox() {
     let m = refs();
     let probs = get(&m, "auc_q", "probs");
